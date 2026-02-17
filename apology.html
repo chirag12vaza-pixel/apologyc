@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Turn Back Time</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #040814; 
+            font-family: 'Jost', sans-serif;
+            color: white;
+            user-select: none;
+        }
+
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            pointer-events: none; 
+        }
+
+        .message {
+            position: absolute;
+            text-align: center;
+            width: 90%;
+            max-width: 600px;
+            opacity: 0;
+            transform: translateY(20px) scale(0.95);
+            transition: opacity 1.5s ease, transform 1.5s ease, filter 1.5s ease;
+            filter: blur(8px);
+        }
+
+        .message.active {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            filter: blur(0px);
+        }
+
+        h1 {
+            font-family: 'Cormorant Garamond', serif;
+            font-size: 3.5rem;
+            margin: 0 0 10px 0;
+            text-shadow: 0 5px 15px rgba(0,0,0,0.8);
+            line-height: 1.1;
+        }
+
+        p {
+            font-size: 1.2rem;
+            margin: 0;
+            opacity: 0.8;
+            letter-spacing: 2px;
+        }
+
+        .highlight {
+            color: #ffd700;
+            font-weight: 500;
+            font-size: 1.5rem;
+            margin-top: 15px;
+            display: block;
+            text-shadow: 0 0 15px rgba(255, 215, 0, 0.4);
+        }
+
+        /* The New Signature Styling */
+        .signature {
+            font-family: 'Jost', sans-serif;
+            font-size: 1.2rem;
+            font-weight: 300;
+            letter-spacing: 6px;
+            margin-top: 30px;
+            color: #ffeb99;
+            opacity: 0.8;
+        }
+
+        .instruction {
+            position: absolute;
+            bottom: 40px;
+            width: 100%;
+            text-align: center;
+            font-size: 0.9rem;
+            letter-spacing: 5px;
+            color: rgba(255, 255, 255, 0.5);
+            animation: pulse 2s infinite ease-in-out;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 0.8; }
+        }
+
+        #vignette {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at center, transparent 40%, rgba(0,0,0,0.8) 100%);
+            z-index: 5;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="canvas"></canvas>
+    <div id="vignette"></div>
+
+    <div id="ui-layer">
+        <div id="msg1" class="message active">
+            <h1>I know I messed up.</h1>
+            <p>And I hate that I hurt you.</p>
+        </div>
+
+        <div id="msg2" class="message">
+            <h1 style="color: #ffeb99;">If I could turn back time...</h1>
+        </div>
+
+        <div id="msg3" class="message">
+            <h1>I would do it all differently.</h1>
+            <span class="highlight">Will you forgive me?</span>
+            <div class="signature">— dhruv</div>
+        </div>
+    </div>
+
+    <div class="instruction" id="instruct">TOUCH AND HOLD TO REWIND TIME</div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+
+        const msg1 = document.getElementById('msg1');
+        const msg2 = document.getElementById('msg2');
+        const msg3 = document.getElementById('msg3');
+        const instruct = document.getElementById('instruct');
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Engine Variables
+        let particles = [];
+        const particleCount = 150; // Slightly reduced to keep clock looking clean
+        let isRewinding = false;
+        let rewindProgress = 0; 
+        
+        // NEW: Simulated Time for the Clock
+        let simulatedTime = new Date().getTime();
+
+        class Particle {
+            constructor() {
+                this.reset();
+                this.y = Math.random() * height; 
+            }
+
+            reset() {
+                this.x = Math.random() * width;
+                this.y = -50;
+                this.z = Math.random() * 0.8 + 0.2; 
+                this.baseSpeed = (Math.random() * 15 + 10) * this.z;
+                this.size = this.z * 2.5;
+                this.swayOffset = Math.random() * Math.PI * 2;
+            }
+
+            update() {
+                let gravity = 1 - (rewindProgress * 2.5);
+                
+                if (rewindProgress > 0.95) {
+                    gravity = -0.1;
+                    this.x += Math.sin(Date.now() * 0.001 + this.swayOffset) * 0.5;
+                }
+
+                let currentSpeed = this.baseSpeed * gravity;
+                this.y += currentSpeed;
+
+                if (rewindProgress < 0.5) {
+                    this.x += currentSpeed * 0.1; 
+                }
+
+                if (currentSpeed > 0 && this.y > height + 50) {
+                    this.reset(); 
+                } else if (currentSpeed < 0 && this.y < -50) {
+                    this.y = height + 50;
+                    this.x = Math.random() * width; 
+                }
+            }
+
+            draw(h, s, l) {
+                ctx.beginPath();
+                if (rewindProgress < 0.3) {
+                    ctx.moveTo(this.x, this.y);
+                    ctx.lineTo(this.x - (this.baseSpeed * 0.1), this.y - (this.baseSpeed * 1.5));
+                    ctx.strokeStyle = `hsla(${h}, ${s}%, ${l}%, ${0.6 * this.z})`;
+                    ctx.lineWidth = this.size * 0.5;
+                    ctx.stroke();
+                } else {
+                    ctx.arc(this.x, this.y, this.size * (1 + rewindProgress), 0, Math.PI * 2);
+                    ctx.fillStyle = `hsla(${h}, ${s}%, ${l}%, ${0.8 * this.z})`;
+                    ctx.shadowBlur = rewindProgress * 20;
+                    ctx.shadowColor = `hsla(${h}, 100%, 60%, 1)`;
+                    ctx.fill();
+                    ctx.shadowBlur = 0; 
+                }
+            }
+        }
+
+        for(let i = 0; i < particleCount; i++) particles.push(new Particle());
+
+        window.addEventListener('mousedown', () => isRewinding = true);
+        window.addEventListener('touchstart', () => isRewinding = true);
+        window.addEventListener('mouseup', () => { if(rewindProgress < 0.99) isRewinding = false; });
+        window.addEventListener('touchend', () => { if(rewindProgress < 0.99) isRewinding = false; });
+
+        // NEW: Function to draw the massive background clock
+        function drawClock(h, s, l) {
+            ctx.save();
+            ctx.translate(width / 2, height / 2); // Center of screen
+
+            // The clock size is responsive to the screen, but always massive
+            const radius = Math.min(width, height) * 0.4;
+            
+            // Opacity pulses slightly with the rewind progress
+            const alpha = 0.05 + (rewindProgress * 0.15);
+
+            ctx.strokeStyle = `hsla(${h}, ${s}%, ${l}%, ${alpha})`;
+            ctx.lineWidth = 1;
+
+            // Draw outer ring
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Draw the 12 hour ticks
+            for (let i = 0; i < 12; i++) {
+                ctx.save();
+                ctx.rotate((Math.PI / 6) * i);
+                ctx.beginPath();
+                ctx.moveTo(radius - 20, 0);
+                ctx.lineTo(radius, 0);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Calculate hand angles based on the simulated time
+            const d = new Date(simulatedTime);
+            const hours = d.getHours() % 12;
+            const minutes = d.getMinutes();
+            const seconds = d.getSeconds();
+            const ms = d.getMilliseconds();
+
+            const secAngle = ((seconds + ms / 1000) * Math.PI) / 30;
+            const minAngle = ((minutes + seconds / 60) * Math.PI) / 30;
+            const hourAngle = ((hours + minutes / 60) * Math.PI) / 6;
+
+            // Draw Hour Hand
+            ctx.save();
+            ctx.rotate(hourAngle - Math.PI / 2);
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(radius * 0.4, 0);
+            ctx.stroke();
+            ctx.restore();
+
+            // Draw Minute Hand
+            ctx.save();
+            ctx.rotate(minAngle - Math.PI / 2);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(radius * 0.65, 0);
+            ctx.stroke();
+            ctx.restore();
+
+            // Draw Second Hand (Glows brighter during rewind)
+            ctx.save();
+            ctx.rotate(secAngle - Math.PI / 2);
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = `hsla(${h}, 100%, 70%, ${alpha + 0.2})`;
+            ctx.beginPath();
+            ctx.moveTo(-20, 0); // Small tail on the second hand
+            ctx.lineTo(radius * 0.8, 0);
+            ctx.stroke();
+            
+            // Center dot
+            ctx.beginPath();
+            ctx.arc(0, 0, 5, 0, Math.PI * 2);
+            ctx.fillStyle = `hsla(${h}, 100%, 70%, ${alpha + 0.2})`;
+            ctx.fill();
+            ctx.restore();
+
+            ctx.restore();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Time Management
+            if (isRewinding) {
+                rewindProgress += 0.004; 
+                if (rewindProgress > 1) rewindProgress = 1;
+                
+                // Spin the clock backwards rapidly based on how far she has held it
+                simulatedTime -= (100000 * rewindProgress); 
+            } else {
+                rewindProgress -= 0.03; 
+                if (rewindProgress < 0) rewindProgress = 0;
+                
+                // Tick forward normally (~16ms per frame)
+                simulatedTime += 16; 
+            }
+
+            // Color Math
+            const hue = 210 - (rewindProgress * 165); // Blue to Gold
+            const sat = 60 + (rewindProgress * 40);
+            const light = 60 + (rewindProgress * 10);
+
+            const r = Math.floor(4 + (rewindProgress * 40)); 
+            const g = Math.floor(8 + (rewindProgress * 10));
+            const b = Math.floor(20 + (rewindProgress * -10));
+            document.body.style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
+
+            // Clear canvas with trail effect
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${0.3 + (rewindProgress * 0.2)})`;
+            ctx.fillRect(0, 0, width, height);
+
+            // Draw the massive background clock FIRST so particles and text sit on top
+            drawClock(hue, sat, light);
+
+            // Update & Draw Particles
+            particles.forEach(p => {
+                p.update();
+                p.draw(hue, sat, light);
+            });
+
+            // Story Sequencing
+            if (rewindProgress < 0.2) {
+                msg1.classList.add('active');
+                msg2.classList.remove('active');
+                msg3.classList.remove('active');
+                instruct.style.opacity = 0.5;
+            } 
+            else if (rewindProgress >= 0.2 && rewindProgress < 0.85) {
+                msg1.classList.remove('active');
+                msg2.classList.add('active');
+                msg3.classList.remove('active');
+                instruct.style.opacity = 0; 
+            } 
+            else if (rewindProgress >= 0.85) {
+                msg2.classList.remove('active');
+                msg3.classList.add('active');
+            }
+        }
+
+        animate();
+    </script>
+</body>
+</html>
